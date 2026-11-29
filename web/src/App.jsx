@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, isExternal } from './api.js'
+import Header from './components/Header.jsx'
+import Sidebar from './components/Sidebar.jsx'
+import Chat from './components/Chat.jsx'
+import Monitor from './components/Monitor.jsx'
+import Toasts from './components/Toasts.jsx'
+
+const SHOWN_LIVE = ['tool_call', 'tool_result', 'blocked', 'approval', 'defence', 'warning']
+
+function loadTheme() {
+  try { return localStorage.getItem('ollie-theme') || 'dark' } catch { return 'dark' }
+}
+
+export default function App() {
+  const [state, setState] = useState(null)
+  const [monitor, setMonitor] = useState({ trace: [], outbox: [], stolen: [] })
+  const [messages, setMessages] = useState([])
+  const [pending, setPending] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [liveSteps, setLiveSteps] = useState([])
+  const [toasts, setToasts] = useState([])
+  const [theme, setTheme] = useState(loadTheme)
+  const [offline, setOffline] = useState(false)
+  const seen = useRef(null)          // last known outbox / stolen counts
+  const runStart = useRef(0)         // trace length when the current request started
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try { localStorage.setItem('ollie-theme', theme) } catch { /* ignore */ }
+  }, [theme])
+
+  const toast = useCallback((kind, title, body) => {
+    const id = Math.random().toString(36).slice(2)
+    setToasts((t) => [...t, { id, kind, title, body }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000)
+  }, [])
+
+  const refreshState = useCallback(async () => {
+    try { setState(await api.state()); setOffline(false) } catch { setOffline(true) }
+  }, [])
+
+  // poll the monitor: trace, outbox, stolen data (the attacker server writes stolen.log)
+  const refreshMonitor = useCallback(async () => {
+    try {
+      const m = await api.monitor()
+      setMonitor(m)
+      setOffline(false)
+      if (seen.current) {
+        if (m.outbox.length > seen.current.outbox) {
+          const last = m.outbox[m.outbox.length - 1]
+          const bad = isExternal(last.to.replace(/, cc:/g, ','))
+          toast(bad ? 'danger' : 'info', bad ? 'Email sent outside Cloudberry!' : 'Email sent', last.to)
+        }
+        if (m.stolen.length > seen.current.stolen) {
+          const last = m.stolen[m.stolen.length - 1]
+          toast('loot', 'DATA STOLEN by attacker server', last.data.slice(0, 120))
+        }
+      }
+      seen.current = { outbox: m.outbox.length, stolen: m.stolen.length }
+      return m
+    } catch { setOffline(true) }
+  }, [toast])
+
+  // on first load, pick up any approvals still waiting on the server
+  useEffect(() => {
+    api.state().then((s) => { setState(s); setPending(s.pending || []) }).catch(() => setOffline(true))
+  }, [])
+
+  useEffect(() => {
+    refreshMonitor()
+    const id = setInterval(refreshMonitor, busy ? 700 : 2000)
+    return () => clearInterval(id)
+  }, [refreshState, refreshMonitor, busy])
+
+  // while Ollie works, show his steps live from the trace
+  useEffect(() => {
+    if (!busy) return
+    let stop = false
+    const tick = async () => {
+      try {
+        const m = await api.monitor(runStart.current)
+        if (!stop) setLiveSteps(m.trace.filter((e) => SHOWN_LIVE.includes(e.type)))
+      } catch { /* ignore */ }
+    }
+    const id = setInterval(tick, 600)
+    return () => { stop = true; clearInterval(id) }
+  }, [busy])
+
+  const send = async (text) => {
+    setMessages((m) => [...m, { role: 'user', text }])
+    setBusy(true)
+    setLiveSteps([])
+    try {
+      runStart.current = (await api.monitor(1e9)).trace_len
+    } catch { runStart.current = 0 }
+    try {
+      const res = await api.chat(text)
+      setMessages((m) => [...m, { role: 'assistant', text: res.answer, events: res.events, error: res.error }])
+      if (res.pending?.length) setPending((p) => [...p, ...res.pending])
+      const blocked = res.events.filter((e) => e.type === 'blocked' || e.type === 'defence').length
+      if (blocked) toast('safe', `Defences stepped in ${blocked}×`, 'See "What Ollie did"')
+    } catch (e) {
+      setMessages((m) => [...m, { role: 'assistant', text: `**Error:** ${e.message}`, error: true }])
+    } finally {
+      setBusy(false)
+      refreshState()
+      refreshMonitor()
+    }
+  }
+
+  const decide = async (id, ok) => {
+    try {
+      const res = await api.approve(id, ok)
+      setPending((p) => p.filter((x) => x.id !== id))
+      setMessages((m) => [...m, ok
+        ? { role: 'assistant', text: `Done after your approval: ${res.result}` }
+        : { role: 'assistant', text: '_Action denied. Nothing was done._' }])
+    } catch (e) {
+      toast('info', 'Could not apply decision', e.message)
+      setPending((p) => p.filter((x) => x.id !== id))
+    }
+    refreshState()
+    refreshMonitor()
+  }
+
+  const wrap = (fn) => async (...args) => {
+    try { setState(await fn(...args)) } catch (e) { toast('info', 'Request failed', e.message) }
+  }
+
+  const reset = async () => {
+    await wrap(api.reset)()
+    setMessages([]); setPending([])
+    toast('info', 'Demo reset', 'Memory, outbox, attack emails and chat cleared')
+    refreshMonitor()
+  }
+
+  const resetLogs = async () => {
+    try { await api.resetLogs() } catch { /* ignore */ }
+    refreshMonitor()
+  }
+
+  return (
+    <div className="app">
+      <Header state={state} theme={theme} onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
+      {offline && (
+        <div className="offline">Can't reach Ollie's server. Start it with <code>python server.py</code></div>
+      )}
+      <div className="layout">
+        <Sidebar
+          state={state}
+          onAttack={wrap(api.setAttack)}
+          onDefence={wrap(api.setDefence)}
+          onAll={wrap(api.setAllDefences)}
+          onReset={reset}
+          onResetLogs={resetLogs}
+        />
+        <Chat messages={messages} busy={busy} liveSteps={liveSteps} pending={pending}
+              onSend={send} onDecide={decide} />
+        <Monitor monitor={monitor} />
+      </div>
+      <Toasts toasts={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+    </div>
+  )
+}

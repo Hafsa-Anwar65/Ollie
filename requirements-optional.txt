@@ -1,0 +1,4 @@
+# Only needed for the optional extras
+langsmith          # tracing (CCTV camera)
+transformers       # Meta Prompt Guard classifier
+torch

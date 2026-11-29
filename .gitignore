@@ -1,0 +1,8 @@
+.env
+venv/
+__pycache__/
+logs/*
+!logs/.gitkeep
+data/memory.json
+data/scenario.json
+web/node_modules/
