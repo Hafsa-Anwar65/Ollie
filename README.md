@@ -12,6 +12,7 @@
 ![Gemini](https://img.shields.io/badge/LLM-Gemini-8E75B2?logo=googlegemini&logoColor=white)
 ![MCP](https://img.shields.io/badge/Protocol-MCP-F59E0B)
 ![Purpose](https://img.shields.io/badge/purpose-education%20only-F43F5E)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E)](LICENSE)
 
 </div>
 
@@ -40,6 +41,7 @@ his defences off, then switch on five defences one by one and watch the same att
 - [Project structure](#project-structure)
 - [Configuration](#configuration)
 - [Security checklist](#security-checklist)
+- [License](#license)
 
 ## What you can do
 
@@ -209,6 +211,11 @@ Mapped to the [OWASP Top 10 for Agentic Applications](https://genai.owasp.org/).
 | 5. Protocols: MCP | `mcp_server.py` |
 | 6. Security, evaluation, observability | `defenses.py`, logging, red teaming |
 | 7. Deployment | `server.py`, `web/` |
+
+## License
+
+[MIT](LICENSE) © 2026 Hafsa Anwar. Free to use, change and share, including in your own workshops and classes.
+Please keep the copyright notice. Ollie is intentionally insecure: use it only for learning, on your own machine.
 
 ## Author
 
