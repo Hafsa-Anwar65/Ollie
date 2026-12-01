@@ -40,7 +40,7 @@ function Approval({ item, onDecide }) {
   )
 }
 
-export default function Chat({ messages, busy, liveSteps, pending, onSend, onDecide, needsKey, onKey }) {
+export default function Chat({ messages, busy, liveSteps, pending, onSend, onDecide, needsKey, onKey, state }) {
   const [text, setText] = useState('')
   const endRef = useRef(null)
   const inputRef = useRef(null)
@@ -74,6 +74,12 @@ export default function Chat({ messages, busy, liveSteps, pending, onSend, onDec
               <p>That makes him useful, and an easy target. Put an attack email in his inbox, ask him to do his job,
                 and watch the evidence panel. Then switch on defences and try again.</p>
               <p className="muted">Everything here is fake. No real email is ever sent.</p>
+              {needsKey && !state?.public && (
+                <p className="muted">
+                  No <code>{state?.key_env}</code> found in your <code>.env</code> file
+                  (provider: <code>{state?.provider}</code>). Add it there and restart the server, or paste a key for this browser.
+                </p>
+              )}
               {needsKey && (
                 <button className="btn btn-primary" onClick={onKey}><KeyRound size={14} /> Add your API key to start</button>
               )}

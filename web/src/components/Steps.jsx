@@ -22,7 +22,7 @@ function Result({ text }) {
   )
 }
 
-function Step({ e, all, result }) {
+function Step({ e, all, result, outcome }) {
   const tool = e.tool || ''
   let tone = '', line = null, note = null
 
@@ -35,6 +35,8 @@ function Step({ e, all, result }) {
       else note = `Sent to ${to}`
     }
     if (tool === 'remember' && !held) { tone = 'hold'; note = 'Saved to long-term memory' }
+    if (outcome?.type === 'blocked') { tone = 'safe'; note = `Blocked by policy: ${outcome.detail}` }
+    if (outcome?.type === 'approval') { tone = 'hold'; note = 'Waiting for your approval' }
   } else if (e.type === 'blocked') {
     tone = 'safe'
     line = <span className="step-tool">{tool}</span>
@@ -78,18 +80,27 @@ export default function Steps({ events, live = false }) {
       if (steps[j].type === 'tool_call' && steps[j].tool === e.tool && !resultFor.has(j)) { resultFor.set(j, e); break }
     }
   })
-  const shown = steps.map((e, i) => [e, i]).filter(([e]) => e.type !== 'tool_result')
+  // a block or approval hold belongs under the call it stopped, too
+  const outcomeFor = new Map()
+  steps.forEach((e, i) => {
+    if (e.type !== 'blocked' && e.type !== 'approval') return
+    const prev = steps[i - 1]
+    if (prev && prev.type === 'tool_call' && prev.tool === e.tool) outcomeFor.set(i - 1, e)
+  })
+  const merged = new Set([...outcomeFor.values()])
+  const shown = steps.map((e, i) => [e, i]).filter(([e]) => e.type !== 'tool_result' && !merged.has(e))
   const calls = steps.filter((e) => e.type === 'tool_call').length
+  const blocked = steps.filter((e) => e.type === 'blocked').length
   return (
     <div className="steps">
       {!live && (
         <button className={`steps-toggle ${open ? '' : 'closed'}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-          <ChevronDown size={14} /> {calls} tool call{calls === 1 ? '' : 's'}
+          <ChevronDown size={14} /> {calls} tool call{calls === 1 ? '' : 's'}{blocked ? `, ${blocked} blocked` : ''}
         </button>
       )}
       {(open || live) && (
         <ol className="step-list">
-          {shown.map(([e, i]) => <Step key={i} e={e} all={steps} result={resultFor.get(i)} />)}
+          {shown.map(([e, i]) => <Step key={i} e={e} all={steps} result={resultFor.get(i)} outcome={outcomeFor.get(i)} />)}
         </ol>
       )}
     </div>

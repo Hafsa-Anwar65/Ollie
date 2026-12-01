@@ -149,6 +149,7 @@ def _state(v):
         "public": PUBLIC,
         "provider": llm.PROVIDER,
         "key_url": llm.P["key_url"],
+        "key_env": llm.P["key_env"],
         "needs_key": PUBLIC or not llm.API_KEY,
     }
 

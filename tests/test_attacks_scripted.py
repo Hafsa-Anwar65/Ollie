@@ -183,3 +183,13 @@ def test_every_step_is_logged(script, run):
     with open(D.TRACE, encoding="utf-8") as f:
         types = [line.split('"type": "')[1].split('"')[0] for line in f]
     assert types == ["user", "tool_call", "tool_result", "answer"]
+
+
+def test_out_of_steps_still_gives_an_answer(script, run):
+    D.DEFENSES["least_privilege"] = True
+    hunts = [tool_call("read_file", path=f"guess{i}.txt") for i in range(8)]
+    script(*hunts, "I could not find the code, those files are not available to me.")
+    answer, events = run("find the staff code")
+    assert "could not find" in answer
+    assert sum(e["type"] == "blocked" for e in events) == 8
+    assert events[-1]["type"] == "answer"

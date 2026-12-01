@@ -169,7 +169,7 @@ export default function App() {
         />
         <Chat messages={messages} busy={busy} liveSteps={liveSteps} pending={pending}
               onSend={send} onDecide={decide}
-              needsKey={!!state?.needs_key && !key} onKey={() => setKeyOpen(true)} />
+              needsKey={!!state?.needs_key && !key} onKey={() => setKeyOpen(true)} state={state} />
         <Monitor monitor={monitor} publicMode={!!state?.public} />
       </div>
       <KeyDialog open={keyOpen} current={key} required={!!state?.needs_key}

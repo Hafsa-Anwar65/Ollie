@@ -26,9 +26,11 @@ export default function Header({ state, theme, onTheme, hasKey, onKey }) {
         {state?.model && <span className="meta">{state.model}</span>}
         {state?.mcp && <span className="meta">Tools over MCP</span>}
         {state?.poisoned_tool && <span className="meta meta-warn">Poisoned tool loaded</span>}
-        <button className={`btn ${hasKey ? 'btn-ok' : state?.needs_key ? 'btn-attention' : ''}`} onClick={onKey}>
-          <KeyRound size={14} /> {hasKey ? 'API key added' : 'Add API key'}
-        </button>
+        {(state?.public || state?.needs_key || hasKey) && (
+          <button className={`btn ${hasKey ? 'btn-ok' : state?.needs_key ? 'btn-attention' : ''}`} onClick={onKey}>
+            <KeyRound size={14} /> {hasKey ? 'API key added' : 'Add API key'}
+          </button>
+        )}
         <button className="icon-btn" onClick={onTheme}
                 aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
