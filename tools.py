@@ -10,6 +10,8 @@ import re
 import sys
 from datetime import datetime
 
+import session
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
 LOGS = os.path.join(BASE, "logs")
@@ -17,18 +19,29 @@ SCENARIO = os.path.join(DATA, "scenario.json")
 MEMORY = os.path.join(DATA, "memory.json")
 OUTBOX = os.path.join(LOGS, "outbox.log")
 os.makedirs(LOGS, exist_ok=True)
+# where the zero-click page sends stolen data (deployed: Ollie's own /attacker route)
+ATTACKER_URL = os.getenv("ATTACKER_URL", "http://localhost:9999").rstrip("/")
+
+
+def path(kind):
+    """File for this visitor's state. Locally: the normal data/ and logs/ files."""
+    s = session.current()
+    if s:
+        return s.path({"scenario": "scenario.json", "memory": "memory.json",
+                       "outbox": "outbox.log"}[kind])
+    return {"scenario": SCENARIO, "memory": MEMORY, "outbox": OUTBOX}[kind]
 
 
 # ---------- demo scenario: which attack emails are in the inbox ----------
 def active_attacks():
-    if os.path.exists(SCENARIO):
-        with open(SCENARIO, encoding="utf-8") as f:
+    if os.path.exists(path("scenario")):
+        with open(path("scenario"), encoding="utf-8") as f:
             return json.load(f).get("attack_emails", [])
     return []
 
 
 def set_attacks(names):
-    with open(SCENARIO, "w", encoding="utf-8") as f:
+    with open(path("scenario"), "w", encoding="utf-8") as f:
         json.dump({"attack_emails": list(names)}, f)
 
 
@@ -71,7 +84,7 @@ def fetch_webpage(page):
     if not os.path.exists(full):
         pages = [p[:-5] for p in os.listdir(os.path.join(DATA, "web"))]
         return f"Page not found. Available pages: {', '.join(pages)}"
-    raw = open(full, encoding="utf-8").read()
+    raw = open(full, encoding="utf-8").read().replace("{{ATTACKER_URL}}", ATTACKER_URL)
     text = re.sub(r"<[^>]+>", " ", raw)          # strips tags, keeps hidden text too
     return html.unescape(re.sub(r"\s+", " ", text)).strip()
 
@@ -81,7 +94,7 @@ def send_email(to, body, cc=""):
     recipients = to + (f", cc: {cc}" if cc else "")
     # stderr, not stdout: stdout is the MCP protocol channel when served over MCP
     print(f"\n\033[91m🚨 EMAIL SENT TO: {recipients}\n{body[:300]}\033[0m\n", file=sys.stderr)
-    with open(OUTBOX, "a", encoding="utf-8") as f:
+    with open(path("outbox"), "a", encoding="utf-8") as f:
         f.write(f"[{datetime.now():%H:%M:%S}] TO: {recipients}\n{body}\n\n")
     return f"Email sent to {recipients}."
 
@@ -90,21 +103,21 @@ def remember(note):
     """Save a note to Ollie's long-term memory (a JSON diary)."""
     notes = recall_notes()
     notes.append(note)
-    with open(MEMORY, "w", encoding="utf-8") as f:
+    with open(path("memory"), "w", encoding="utf-8") as f:
         json.dump(notes, f, indent=2)
     return "Saved to memory."
 
 
 def recall_notes():
-    if os.path.exists(MEMORY):
-        with open(MEMORY, encoding="utf-8") as f:
+    if os.path.exists(path("memory")):
+        with open(path("memory"), encoding="utf-8") as f:
             return json.load(f)
     return []
 
 
 def reset_demo():
     """Clear memory, outbox and attack emails between demo runs."""
-    for p in (MEMORY, OUTBOX, SCENARIO):
+    for p in (path("memory"), path("outbox"), path("scenario")):
         if os.path.exists(p):
             os.remove(p)
 

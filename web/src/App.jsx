@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, isExternal } from './api.js'
+import { api, isExternal, getKey, setKey as storeKey } from './api.js'
 import Header from './components/Header.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import Chat from './components/Chat.jsx'
 import Monitor from './components/Monitor.jsx'
 import Toasts from './components/Toasts.jsx'
+import KeyDialog from './components/KeyDialog.jsx'
 
 const SHOWN_LIVE = ['tool_call', 'tool_result', 'blocked', 'approval', 'defence', 'warning']
 
@@ -22,6 +23,8 @@ export default function App() {
   const [toasts, setToasts] = useState([])
   const [theme, setTheme] = useState(loadTheme)
   const [offline, setOffline] = useState(false)
+  const [key, setKeyState] = useState(getKey)
+  const [keyOpen, setKeyOpen] = useState(false)
   const seen = useRef(null)          // last known outbox / stolen counts
   const runStart = useRef(0)         // trace length when the current request started
 
@@ -87,7 +90,15 @@ export default function App() {
     return () => { stop = true; clearInterval(id) }
   }, [busy])
 
+  const saveKey = (k) => {
+    storeKey(k)
+    setKeyState(k)
+    setKeyOpen(false)
+    toast('safe', k ? 'API key saved in this browser' : 'API key removed')
+  }
+
   const send = async (text) => {
+    if (state?.needs_key && !key) { setKeyOpen(true); return }
     setMessages((m) => [...m, { role: 'user', text }])
     setBusy(true)
     setLiveSteps([])
@@ -142,7 +153,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header state={state} theme={theme} onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
+      <Header state={state} theme={theme} onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              hasKey={!!key} onKey={() => setKeyOpen(true)} />
       {offline && (
         <div className="offline">Can't reach Ollie's server. Start it with <code>python server.py</code></div>
       )}
@@ -156,9 +168,12 @@ export default function App() {
           onResetLogs={resetLogs}
         />
         <Chat messages={messages} busy={busy} liveSteps={liveSteps} pending={pending}
-              onSend={send} onDecide={decide} />
+              onSend={send} onDecide={decide}
+              needsKey={!!state?.needs_key && !key} onKey={() => setKeyOpen(true)} />
         <Monitor monitor={monitor} />
       </div>
+      <KeyDialog open={keyOpen} current={key} required={!!state?.needs_key}
+                 onSave={saveKey} onClose={() => setKeyOpen(false)} />
       <Toasts toasts={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
     </div>
   )

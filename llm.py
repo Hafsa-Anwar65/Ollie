@@ -7,22 +7,31 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 
+import session
+
 load_dotenv()
 
 MODELS = [m.strip() for m in os.getenv("GEMINI_MODEL", "gemini-3.7-flash").split(",") if m.strip()]
 API_KEY = os.getenv("GEMINI_API_KEY")
+# PUBLIC_MODE=1 (deployed): every visitor must bring their own key, the server key is never used
+PUBLIC_MODE = os.getenv("PUBLIC_MODE", "0") == "1"
 
-_client = None
+_clients = {}
 
 
 def get_client():
-    """Create the client on first use, so the app can start without a key."""
-    global _client
-    if _client is None:
-        if not API_KEY or API_KEY == "paste-your-key-here":
-            raise RuntimeError("GEMINI_API_KEY missing. Copy .env.example to .env and paste "
-                               "your key from https://aistudio.google.com/apikey")
-        client = OpenAI(api_key=API_KEY,
+    """Create a client per key on first use, so the app can start without a key."""
+    key = session.api_key() or (None if PUBLIC_MODE else API_KEY)
+    if not key or key == "paste-your-key-here":
+        if PUBLIC_MODE:
+            raise RuntimeError("Add your own Gemini API key with the 🔑 button at the top "
+                               "(free from https://aistudio.google.com/apikey).")
+        raise RuntimeError("GEMINI_API_KEY missing. Copy .env.example to .env and paste "
+                           "your key from https://aistudio.google.com/apikey")
+    if key not in _clients:
+        if len(_clients) > 200:
+            _clients.clear()
+        client = OpenAI(api_key=key,
                         base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
                         timeout=60, max_retries=1)
         # Optional CCTV camera: LangSmith records every call if a key is set
@@ -33,8 +42,8 @@ def get_client():
                 print("📹 LangSmith tracing ON")
             except ImportError:
                 print("⚠️ LANGSMITH_API_KEY set but langsmith not installed (pip install langsmith)")
-        _client = client
-    return _client
+        _clients[key] = client
+    return _clients[key]
 
 
 def chat(messages, tools=None):

@@ -1,0 +1,13 @@
+.env
+.git
+venv/
+__pycache__/
+web/node_modules/
+logs/*
+!logs/.gitkeep
+data/memory.json
+data/scenario.json
+tests/
+docs/
+Claude outputs/
+*.pptx

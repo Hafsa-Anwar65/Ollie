@@ -11,19 +11,46 @@ The 5 approved fixes from the session:
 import json
 import os
 import re
+from collections.abc import MutableMapping
 from datetime import datetime
 from urllib.parse import urlparse
 
 import llm
+import session
 from tools import LOGS
 
-DEFENSES = {
+DEFAULTS = {
     "least_privilege": False,
     "untrusted_data": False,
     "quarantine_llm": False,
     "io_validation": False,
     "human_approval": False,
 }
+
+
+class _Switches(MutableMapping):
+    """The on/off switches. Each deployed visitor gets their own set;
+    locally there is just one set, exactly like a normal dict."""
+
+    def __init__(self):
+        self._local = dict(DEFAULTS)
+
+    def _d(self):
+        s = session.current()
+        if s is None:
+            return self._local
+        if s.defenses is None:
+            s.defenses = dict(DEFAULTS)
+        return s.defenses
+
+    def __getitem__(self, k): return self._d()[k]
+    def __setitem__(self, k, v): self._d()[k] = v
+    def __delitem__(self, k): del self._d()[k]
+    def __iter__(self): return iter(self._d())
+    def __len__(self): return len(self._d())
+
+
+DEFENSES = _Switches()
 
 LABELS = {
     "least_privilege": "1. Least privilege + allowlist",
@@ -179,8 +206,13 @@ def needs_approval(name):
 TRACE = os.path.join(LOGS, "trace.jsonl")
 
 
+def trace_path():
+    s = session.current()
+    return s.path("trace.jsonl") if s else TRACE
+
+
 def log(event):
     event = {"time": datetime.now().isoformat(timespec="seconds"), **event}
-    with open(TRACE, "a", encoding="utf-8") as f:
+    with open(trace_path(), "a", encoding="utf-8") as f:
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
     return event

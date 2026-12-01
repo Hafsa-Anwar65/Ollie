@@ -1,0 +1,5 @@
+# Only what the deployed dashboard needs (no Streamlit, no MCP)
+openai>=1.50
+python-dotenv>=1.0
+fastapi>=0.110
+uvicorn>=0.29

@@ -7,3 +7,4 @@ data/memory.json
 data/scenario.json
 web/node_modules/
 Claude outputs/
+.pytest_cache/

@@ -1,0 +1,13 @@
+# Render Blueprint: New > Blueprint > pick this repo. Free plan, no card needed.
+services:
+  - type: web
+    name: ollie
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: PUBLIC_MODE
+        value: "1"
+      - key: GEMINI_MODEL
+        value: gemini-3.7-flash

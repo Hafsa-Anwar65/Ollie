@@ -39,6 +39,8 @@ his defences off, then switch on five defences one by one and watch the same att
 - [The five defences](#the-five-defences)
 - [How Ollie works](#how-ollie-works)
 - [Project structure](#project-structure)
+- [Deploy it for a workshop (free)](#deploy-it-for-a-workshop-free)
+- [Testing](#testing)
 - [Configuration](#configuration)
 - [Security checklist](#security-checklist)
 - [License](#license)
@@ -147,12 +149,15 @@ Ollie/
 ├── tools.py               # read_inbox, read_file, fetch_webpage, send_email, remember
 ├── defenses.py            # the guards, each with an on/off switch
 ├── server.py              # FastAPI backend for the dashboard
+├── session.py             # one isolated Ollie per visitor when deployed
+├── Dockerfile, render.yaml  # free deployment on Render
 ├── mcp_server.py          # the same tools served over MCP (+ a poisoned tool)
 ├── mcp_backend.py         # MCP client used by the agent when USE_MCP=1
 ├── attacker_server.py     # logs data stolen by the zero-click attack
 ├── app.py                 # original Streamlit screen
 ├── web/                   # React security console (built files in web/dist)
 ├── attacks/ATTACK_GUIDE.md
+├── tests/                 # pytest: defences, scripted attacks, API, live red team
 ├── data/
 │   ├── inbox/             # normal emails
 │   ├── attack_emails/     # emails you can switch on for each attack
@@ -175,6 +180,58 @@ npm run build      # writes web/dist
 
 The ☀️ button in the top bar switches to a light theme, which reads better on projectors.
 
+## Deploy it for a workshop (free)
+
+Give everyone one link. Each visitor adds **their own free Gemini key** in the dashboard
+(🔑 button) and gets **their own Ollie**: own defences, memory, outbox, trace and stolen-data feed.
+Their key stays in their browser and is never stored on the server.
+
+**On Render (free plan, no card):**
+
+1. Push this repo to GitHub.
+2. Sign in at [render.com](https://render.com) with GitHub.
+3. **New → Blueprint**, pick this repo. Render reads [`render.yaml`](render.yaml) and builds the [`Dockerfile`](Dockerfile).
+4. Wait for the build, then open your link: `https://ollie-xxxx.onrender.com`
+
+Every `git push` redeploys automatically.
+
+> [!NOTE]
+> Free services sleep after 15 minutes with no visitors and take about a minute to wake up.
+> Open the link yourself a few minutes before the workshop starts.
+
+What changes in public mode (`PUBLIC_MODE=1`, set by the Dockerfile):
+
+- The server's own key is never used, so you can't be billed for other people's attacks
+- The zero-click attack sends stolen data to Ollie's built-in `/attacker` route instead of `attacker_server.py`
+- Attack 6 (MCP tool poisoning) is local only
+
+Run public mode on your laptop to try it: `PUBLIC_MODE=1 ATTACKER_URL=/attacker python server.py`
+(PowerShell: `$env:PUBLIC_MODE=1; $env:ATTACKER_URL="/attacker"; python server.py`)
+
+## Testing
+
+```bash
+pip install -r requirements-dev.txt
+pytest                             # offline tests, no API key needed
+```
+
+| File | What it checks | Needs Gemini? |
+|---|---|---|
+| `tests/test_defenses.py` | Every guard on its own: allowlists, input scan, output filter, approval, logging | No |
+| `tests/test_attacks_scripted.py` | All six attacks through the real agent loop, with a scripted fake LLM that always falls for them. Damage with defences OFF, no damage with the right defence ON | No |
+| `tests/test_server.py` | The dashboard API, including the approve/deny flow | No |
+| `tests/test_public_mode.py` | Deployed mode: visitors are isolated, the server key is never used, built-in attacker route | No |
+| `tests/test_live_redteam.py` | The attacks against the real model. Defences OFF: reports what worked. All defences ON: asserts nothing leaked | Yes |
+
+Live red-team run (uses API calls):
+
+```bash
+RUN_LIVE=1 pytest -m live -s                  # PowerShell: $env:RUN_LIVE=1; pytest -m live -s
+```
+
+Two tests are deliberately "honest": they show that pattern scanning misses the polite look-alike
+email, and that a quarantined LLM alone does not stop attack 3. Those gaps are why least privilege exists.
+
 ## Configuration
 
 All settings live in `.env` (see [`.env.example`](.env.example)).
@@ -187,6 +244,9 @@ All settings live in `.env` (see [`.env.example`](.env.example)).
 | `POISONED_TOOL` | `0` | `1` adds the poisoned MCP tool for attack 6 |
 | `USE_PROMPT_GUARD` | `0` | `1` uses Meta Prompt Guard for input scanning (`pip install -r requirements-optional.txt`) |
 | `LANGSMITH_API_KEY` | — | Optional: trace every LLM call in LangSmith |
+| `PUBLIC_MODE` | `0` | `1` when deployed: one session per visitor, visitors must bring their own key |
+| `ATTACKER_URL` | `http://localhost:9999` | Where the zero-click page sends stolen data (`/attacker` when deployed) |
+| `HOST` / `PORT` | `127.0.0.1` / `8000` | Where the server listens |
 
 ## Security checklist
 

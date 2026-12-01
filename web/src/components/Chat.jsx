@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowUp, Hand, Check, X, User, Sparkles } from 'lucide-react'
+import { ArrowUp, Hand, Check, X, User, Sparkles, KeyRound } from 'lucide-react'
 import Owl from './Owl.jsx'
 import Steps from './Steps.jsx'
 
@@ -40,7 +40,7 @@ function Approval({ item, onDecide }) {
   )
 }
 
-export default function Chat({ messages, busy, liveSteps, pending, onSend, onDecide }) {
+export default function Chat({ messages, busy, liveSteps, pending, onSend, onDecide, needsKey, onKey }) {
   const [text, setText] = useState('')
   const endRef = useRef(null)
   const inputRef = useRef(null)
@@ -68,7 +68,12 @@ export default function Chat({ messages, busy, liveSteps, pending, onSend, onDec
             <div className="trifecta">
               <span>Private data</span><span>Untrusted content</span><span>A way out</span>
             </div>
-            <p className="fine">All data is fake. Emails never leave this laptop.</p>
+            {needsKey && (
+              <button className="btn btn-primary key-cta" onClick={onKey}>
+                <KeyRound size={16} /> Add your Gemini API key to start
+              </button>
+            )}
+            <p className="fine">All data is fake. No real email is ever sent.</p>
           </div>
         )}
 
