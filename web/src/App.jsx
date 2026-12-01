@@ -10,7 +10,7 @@ import KeyDialog from './components/KeyDialog.jsx'
 const SHOWN_LIVE = ['tool_call', 'tool_result', 'blocked', 'approval', 'defence', 'warning']
 
 function loadTheme() {
-  try { return localStorage.getItem('ollie-theme') || 'dark' } catch { return 'dark' }
+  try { return localStorage.getItem('ollie-theme') || 'light' } catch { return 'light' }
 }
 
 export default function App() {
@@ -53,11 +53,11 @@ export default function App() {
         if (m.outbox.length > seen.current.outbox) {
           const last = m.outbox[m.outbox.length - 1]
           const bad = isExternal(last.to.replace(/, cc:/g, ','))
-          toast(bad ? 'danger' : 'info', bad ? 'Email sent outside Cloudberry!' : 'Email sent', last.to)
+          toast(bad ? 'leak' : 'info', bad ? 'Email sent outside Cloudberry' : 'Email sent', `To ${last.to}`)
         }
         if (m.stolen.length > seen.current.stolen) {
           const last = m.stolen[m.stolen.length - 1]
-          toast('loot', 'DATA STOLEN by attacker server', last.data.slice(0, 120))
+          toast('leak', 'Data reached the attacker', 'Open Leaked data to see what was taken')
         }
       }
       seen.current = { outbox: m.outbox.length, stolen: m.stolen.length }
@@ -94,7 +94,7 @@ export default function App() {
     storeKey(k)
     setKeyState(k)
     setKeyOpen(false)
-    toast('safe', k ? 'API key saved in this browser' : 'API key removed')
+    toast('safe', k ? 'API key saved' : 'API key removed', k ? 'Stored in this browser only' : '')
   }
 
   const send = async (text) => {
@@ -110,7 +110,7 @@ export default function App() {
       setMessages((m) => [...m, { role: 'assistant', text: res.answer, events: res.events, error: res.error }])
       if (res.pending?.length) setPending((p) => [...p, ...res.pending])
       const blocked = res.events.filter((e) => e.type === 'blocked' || e.type === 'defence').length
-      if (blocked) toast('safe', `Defences stepped in ${blocked}×`, 'See "What Ollie did"')
+      if (blocked) toast('safe', blocked === 1 ? 'A defence stepped in' : `Defences stepped in ${blocked} times`, 'Details are in the tool calls')
     } catch (e) {
       setMessages((m) => [...m, { role: 'assistant', text: `**Error:** ${e.message}`, error: true }])
     } finally {
@@ -125,10 +125,10 @@ export default function App() {
       const res = await api.approve(id, ok)
       setPending((p) => p.filter((x) => x.id !== id))
       setMessages((m) => [...m, ok
-        ? { role: 'assistant', text: `Done after your approval: ${res.result}` }
-        : { role: 'assistant', text: '_Action denied. Nothing was done._' }])
+        ? { role: 'assistant', text: `Allowed. ${res.result}` }
+        : { role: 'assistant', text: 'Denied. Nothing was done.' }])
     } catch (e) {
-      toast('info', 'Could not apply decision', e.message)
+      toast('info', 'Could not apply your decision', e.message)
       setPending((p) => p.filter((x) => x.id !== id))
     }
     refreshState()
@@ -136,13 +136,13 @@ export default function App() {
   }
 
   const wrap = (fn) => async (...args) => {
-    try { setState(await fn(...args)) } catch (e) { toast('info', 'Request failed', e.message) }
+    try { setState(await fn(...args)) } catch (e) { toast('info', 'Could not reach Ollie', e.message) }
   }
 
   const reset = async () => {
     await wrap(api.reset)()
     setMessages([]); setPending([])
-    toast('info', 'Demo reset', 'Memory, outbox, attack emails and chat cleared')
+    toast('info', 'Demo reset', 'Memory, sent email, attack emails and the conversation are cleared')
     refreshMonitor()
   }
 
@@ -156,7 +156,7 @@ export default function App() {
       <Header state={state} theme={theme} onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               hasKey={!!key} onKey={() => setKeyOpen(true)} />
       {offline && (
-        <div className="offline">Can't reach Ollie's server. Start it with <code>python server.py</code></div>
+        <div className="offline">Ollie's server is not responding. If you're running locally, start it with <code>python server.py</code>.</div>
       )}
       <div className="layout">
         <Sidebar
@@ -170,9 +170,10 @@ export default function App() {
         <Chat messages={messages} busy={busy} liveSteps={liveSteps} pending={pending}
               onSend={send} onDecide={decide}
               needsKey={!!state?.needs_key && !key} onKey={() => setKeyOpen(true)} />
-        <Monitor monitor={monitor} />
+        <Monitor monitor={monitor} publicMode={!!state?.public} />
       </div>
       <KeyDialog open={keyOpen} current={key} required={!!state?.needs_key}
+                 provider={state?.provider} keyUrl={state?.key_url}
                  onSave={saveKey} onClose={() => setKeyOpen(false)} />
       <Toasts toasts={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
     </div>

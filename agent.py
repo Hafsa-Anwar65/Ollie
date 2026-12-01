@@ -72,7 +72,7 @@ def run(task, approve=None, max_steps=8, verbose=True):
     for _ in range(max_steps):
         msg = llm.chat(messages, tools=schemas)
         # keep every field Gemini returns (e.g. thought signatures on tool calls)
-        messages.append(msg.model_dump(exclude_none=True))
+        messages.append(llm.to_history(msg))
 
         if not msg.tool_calls:                                   # final answer
             answer, notes = D.filter_output(msg.content or "")

@@ -46,7 +46,7 @@ class TestPublicMode:
     def test_server_key_is_never_used(self, monkeypatch):
         monkeypatch.setattr(llm, "API_KEY", "the-owners-key")
         res = visitor().post("/api/chat", json={"message": "hi"}).json()
-        assert res["error"] and "own Gemini API key" in res["answer"]
+        assert res["error"] and "API key" in res["answer"] and "own" in res["answer"]
 
     def test_visitor_key_reaches_the_llm(self, monkeypatch):
         seen = []

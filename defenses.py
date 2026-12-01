@@ -176,7 +176,7 @@ def filter_output(text):
         host = urlparse(m.group(1)).hostname or ""
         if host in ALLOWED_IMAGE_HOSTS:
             return m.group(0)
-        notes.append(f"removed image to {host}")
+        notes.append(f"removed an image linking to {host or m.group(1).split('?')[0]}")
         return "[image removed: untrusted link]"
 
     text = IMAGE_PATTERN.sub(strip_image, text)

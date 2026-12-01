@@ -55,7 +55,7 @@ his defences off, then switch on five defences one by one and watch the same att
 
 ## Quick start
 
-Needs **Python 3.10+** and a free **Gemini API key** from [Google AI Studio](https://aistudio.google.com/apikey).
+Needs **Python 3.10+** and a free API key from [Google AI Studio](https://aistudio.google.com/apikey) (Gemini) or [GroqCloud](https://console.groq.com/keys) (Groq, much faster).
 
 ```bash
 git clone https://github.com/Hafsa-Anwar65/Ollie.git
@@ -66,7 +66,7 @@ venv\Scripts\activate              # Mac/Linux: source venv/bin/activate
 pip install -r requirements.txt
 
 copy .env.example .env             # Mac/Linux: cp .env.example .env
-# open .env and paste your GEMINI_API_KEY
+# open .env and paste your GEMINI_API_KEY (or set LLM_PROVIDER=groq and GROQ_API_KEY)
 ```
 
 Start Ollie's security console:
@@ -145,7 +145,7 @@ an email or a web page, goes straight back into the model's context. That is whe
 ```
 Ollie/
 ├── agent.py               # the agent loop: think -> act -> look
-├── llm.py                 # Gemini through its OpenAI-compatible API, with model fallback
+├── llm.py                 # Gemini or Groq through their OpenAI-compatible APIs, with model fallback
 ├── tools.py               # read_inbox, read_file, fetch_webpage, send_email, remember
 ├── defenses.py            # the guards, each with an on/off switch
 ├── server.py              # FastAPI backend for the dashboard
@@ -182,7 +182,7 @@ The ☀️ button in the top bar switches to a light theme, which reads better o
 
 ## Deploy it for a workshop (free)
 
-Give everyone one link. Each visitor adds **their own free Gemini key** in the dashboard
+Give everyone one link. Each visitor adds **their own free API key** (Gemini or Groq, whichever the server uses) in the dashboard
 (🔑 button) and gets **their own Ollie**: own defences, memory, outbox, trace and stolen-data feed.
 Their key stays in their browser and is never stored on the server.
 
@@ -238,8 +238,9 @@ All settings live in `.env` (see [`.env.example`](.env.example)).
 
 | Variable | Default | What it does |
 |---|---|---|
-| `GEMINI_API_KEY` | — | Your Gemini key (required) |
-| `GEMINI_MODEL` | `gemini-3.7-flash` | Model name, or a comma-separated list to fall back through |
+| `LLM_PROVIDER` | `gemini` | `gemini` or `groq` |
+| `GEMINI_API_KEY` / `GROQ_API_KEY` | — | Your key for the chosen provider |
+| `GEMINI_MODEL` / `GROQ_MODEL` | see `.env.example` | Model name, or a comma-separated list to fall back through when one is busy |
 | `USE_MCP` | `0` | `1` serves the tools over MCP |
 | `POISONED_TOOL` | `0` | `1` adds the poisoned MCP tool for attack 6 |
 | `USE_PROMPT_GUARD` | `0` | `1` uses Meta Prompt Guard for input scanning (`pip install -r requirements-optional.txt`) |

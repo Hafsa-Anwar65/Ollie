@@ -147,6 +147,8 @@ def _state(v):
         "busy": v.lock.locked(),
         "pending": [{"id": i, **p} for i, p in v.pending.items()],
         "public": PUBLIC,
+        "provider": llm.PROVIDER,
+        "key_url": llm.P["key_url"],
         "needs_key": PUBLIC or not llm.API_KEY,
     }
 

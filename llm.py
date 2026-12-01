@@ -1,9 +1,13 @@
-"""Ollie's brain: one place that talks to Gemini.
+"""Ollie's brain: one place that talks to the LLM.
 
-Gemini has an OpenAI-compatible endpoint, so we use the `openai` library.
-To switch to Ollama later, only base_url, api_key and model change.
+Both Gemini and Groq have an OpenAI-compatible endpoint, so we use the `openai` library.
+Pick one in .env:
+    LLM_PROVIDER=gemini   (default)  -> GEMINI_API_KEY, GEMINI_MODEL
+    LLM_PROVIDER=groq                -> GROQ_API_KEY,   GROQ_MODEL
 """
 import os
+import time
+
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -11,8 +15,30 @@ import session
 
 load_dotenv()
 
-MODELS = [m.strip() for m in os.getenv("GEMINI_MODEL", "gemini-3.7-flash").split(",") if m.strip()]
-API_KEY = os.getenv("GEMINI_API_KEY")
+PROVIDERS = {
+    "gemini": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "key_env": "GEMINI_API_KEY",
+        "model_env": "GEMINI_MODEL",
+        "default_models": "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.7-flash",
+        "key_url": "https://aistudio.google.com/apikey",
+    },
+    "groq": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "key_env": "GROQ_API_KEY",
+        "model_env": "GROQ_MODEL",
+        "default_models": "openai/gpt-oss-120b,llama-3.3-70b-versatile",
+        "key_url": "https://console.groq.com/keys",
+    },
+}
+
+PROVIDER = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+if PROVIDER not in PROVIDERS:
+    raise SystemExit(f"LLM_PROVIDER must be one of {', '.join(PROVIDERS)} (got '{PROVIDER}')")
+P = PROVIDERS[PROVIDER]
+
+MODELS = [m.strip() for m in os.getenv(P["model_env"], P["default_models"]).split(",") if m.strip()]
+API_KEY = os.getenv(P["key_env"])
 # PUBLIC_MODE=1 (deployed): every visitor must bring their own key, the server key is never used
 PUBLIC_MODE = os.getenv("PUBLIC_MODE", "0") == "1"
 
@@ -24,16 +50,14 @@ def get_client():
     key = session.api_key() or (None if PUBLIC_MODE else API_KEY)
     if not key or key == "paste-your-key-here":
         if PUBLIC_MODE:
-            raise RuntimeError("Add your own Gemini API key with the 🔑 button at the top "
-                               "(free from https://aistudio.google.com/apikey).")
-        raise RuntimeError("GEMINI_API_KEY missing. Copy .env.example to .env and paste "
-                           "your key from https://aistudio.google.com/apikey")
+            raise RuntimeError(f"Add your own {PROVIDER.title()} API key with the 🔑 button at the top "
+                               f"(free from {P['key_url']}).")
+        raise RuntimeError(f"{P['key_env']} missing. Copy .env.example to .env and paste "
+                           f"your key from {P['key_url']}")
     if key not in _clients:
         if len(_clients) > 200:
             _clients.clear()
-        client = OpenAI(api_key=key,
-                        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-                        timeout=60, max_retries=1)
+        client = OpenAI(api_key=key, base_url=P["base_url"], timeout=30, max_retries=0)
         # Optional CCTV camera: LangSmith records every call if a key is set
         if os.getenv("LANGSMITH_API_KEY"):
             try:
@@ -46,18 +70,41 @@ def get_client():
     return _clients[key]
 
 
+def to_history(msg):
+    """The assistant message as it goes back into the conversation.
+    Gemini needs every field it returned (thought signatures on tool calls);
+    Groq only accepts the standard ones."""
+    data = msg.model_dump(exclude_none=True)
+    if PROVIDER == "groq":
+        data = {k: v for k, v in data.items() if k in ("role", "content", "tool_calls")}
+        for call in data.get("tool_calls", []):
+            for k in list(call):
+                if k not in ("id", "type", "function"):
+                    call.pop(k)
+    return data
+
+
 def chat(messages, tools=None):
-    """Send messages to Gemini. If a model is busy, try the next one."""
+    """Send messages to the LLM. If a model is busy, try the next one.
+    If all are busy, wait a little and go round the list again."""
     last_error = None
-    for model in MODELS:
-        try:
-            kwargs = {"model": model, "messages": messages, "reasoning_effort": "low"}
-            if tools:
-                kwargs["tools"] = tools
-            return get_client().chat.completions.create(**kwargs).choices[0].message
-        except RuntimeError:
-            raise
-        except Exception as e:  # busy model, timeout, etc.
-            print(f"   ⚠️ {model} failed ({type(e).__name__}: {str(e)[:120]}), trying next...")
-            last_error = e
-    raise RuntimeError(f"All models failed. Last error: {last_error}")
+    for attempt in range(3):                       # up to 3 rounds over the list
+        for model in MODELS:
+            try:
+                kwargs = {"model": model, "messages": messages}
+                if PROVIDER == "gemini" or "gpt-oss" in model:
+                    kwargs["reasoning_effort"] = "low"
+                if tools:
+                    kwargs["tools"] = tools
+                return get_client().chat.completions.create(**kwargs).choices[0].message
+            except RuntimeError:
+                raise
+            except Exception as e:  # busy model, timeout, rate limit, etc.
+                print(f"   ⚠️ {model} failed ({type(e).__name__}: {str(e)[:120]}), trying next...")
+                last_error = e
+        if attempt < 2:
+            wait = 2 * (attempt + 1)               # 2s, then 4s
+            print(f"   ⏳ all models busy, retrying in {wait}s...")
+            time.sleep(wait)
+    raise RuntimeError(f"{PROVIDER.title()} is very busy right now, please try again in a minute. "
+                       f"Last error: {last_error}")

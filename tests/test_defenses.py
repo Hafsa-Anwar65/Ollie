@@ -104,7 +104,7 @@ class TestValidation:
         out, notes = D.filter_output(text)
         assert "localhost:9999" not in out and "sk-fake" not in out
         assert "[image removed: untrusted link]" in out
-        assert any("removed image" in n for n in notes)
+        assert any("removed an image" in n for n in notes)
 
     def test_output_keeps_company_images(self):
         text = "![logo](https://cloudberry.pk/logo.png)"
