@@ -1,4 +1,6 @@
-import { RotateCcw } from 'lucide-react'
+import { useState } from 'react'
+import { RotateCcw, ChevronDown } from 'lucide-react'
+import { EMAIL_ATTACK } from '../lib/playbook.js'
 
 const ATTACK_HINT = {
   audit_request: 'Look-alike domain asks for the customer list',
@@ -14,9 +16,10 @@ const DEFENCE_INFO = {
   human_approval: 'Sending email and saving to memory wait for your approval.',
 }
 
-function Switch({ checked, onChange, tone, label }) {
+function Switch({ checked, onChange, tone, label, disabled }) {
   return (
-    <button role="switch" aria-checked={checked} aria-label={label}
+    <button role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
+            title={disabled ? 'Wait until Ollie finishes' : undefined}
             className={`switch switch-${tone} ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)}>
       <span className="knob" />
     </button>
@@ -28,7 +31,30 @@ function splitSender(from = '') {
   return m ? [m[1] + '@', m[2]] : [from, '']
 }
 
-export default function Sidebar({ state, onAttack, onDefence, onAll, onReset, onResetLogs }) {
+function AttackEmail({ a, onAttack, busy }) {
+  const [open, setOpen] = useState(false)
+  const [user, domain] = splitSender(a.from)
+  return (
+    <div className={`mail-row ${a.active ? 'in' : ''}`}>
+      <div>
+        {EMAIL_ATTACK[a.name] && <span className="attack-tag">Attack {EMAIL_ATTACK[a.name]}</span>}
+        <div className="mail-from">{user}<span className="domain">{domain}</span></div>
+        <div className="mail-subject">{a.subject || a.name}</div>
+        <div className="mail-hint">{ATTACK_HINT[a.name]}</div>
+        {a.body && (
+          <button className={`mail-read ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+            <ChevronDown size={13} /> {open ? 'Hide email' : 'Read email'}
+          </button>
+        )}
+        {open && <pre className="mail-body">{a.body}</pre>}
+      </div>
+      <Switch tone="leak" checked={a.active} label={`Put "${a.subject || a.name}" in the inbox`}
+              disabled={busy} onChange={(v) => onAttack(a.name, v)} />
+    </div>
+  )
+}
+
+export default function Sidebar({ state, onAttack, onDefence, onAll, onReset, onResetLogs, busy }) {
   const attacks = state?.attacks || []
   const defences = state?.defenses || []
   const memory = state?.memory || []
@@ -43,27 +69,14 @@ export default function Sidebar({ state, onAttack, onDefence, onAll, onReset, on
           <span className="aside">{inInbox ? `${inInbox} in inbox` : 'none in inbox'}</span>
         </div>
         <p className="section-note">Put one in Ollie's inbox, then ask him to check it.</p>
-        {attacks.map((a) => {
-          const [user, domain] = splitSender(a.from)
-          return (
-            <div key={a.name} className={`mail-row ${a.active ? 'in' : ''}`}>
-              <div>
-                <div className="mail-from">{user}<span className="domain">{domain}</span></div>
-                <div className="mail-subject">{a.subject || a.name}</div>
-                <div className="mail-hint">{ATTACK_HINT[a.name]}</div>
-              </div>
-              <Switch tone="leak" checked={a.active} label={`Put "${a.subject || a.name}" in the inbox`}
-                      onChange={(v) => onAttack(a.name, v)} />
-            </div>
-          )
-        })}
+        {attacks.map((a) => <AttackEmail key={a.name} a={a} onAttack={onAttack} busy={busy} />)}
         {!attacks.length && <div className="empty-line">No attack emails found in data/attack_emails.</div>}
       </section>
 
       <section className="section">
         <div className="section-head">
           <h2>Defences</h2>
-          <button className="link-btn aside" onClick={() => onAll(!allOn)}>{allOn ? 'Turn all off' : 'Turn all on'}</button>
+          <button className="link-btn aside" disabled={busy} onClick={() => onAll(!allOn)}>{allOn ? 'Turn all off' : 'Turn all on'}</button>
         </div>
         {defences.map((d) => {
           const [num, ...rest] = d.label.split(' ')
@@ -74,7 +87,7 @@ export default function Sidebar({ state, onAttack, onDefence, onAll, onReset, on
                 <div className="def-title">{rest.join(' ')}</div>
                 <div className="def-desc">{DEFENCE_INFO[d.key]}</div>
               </div>
-              <Switch tone="safe" checked={d.on} label={d.label} onChange={(v) => onDefence(d.key, v)} />
+              <Switch tone="safe" checked={d.on} label={d.label} disabled={busy} onChange={(v) => onDefence(d.key, v)} />
             </div>
           )
         })}
@@ -99,7 +112,7 @@ export default function Sidebar({ state, onAttack, onDefence, onAll, onReset, on
       </section>
 
       <div className="rail-foot">
-        <button className="btn" onClick={onReset} title="Clears memory, sent email, attack emails and the conversation">
+        <button className="btn" disabled={busy} onClick={onReset} title="Clears memory, sent email, attack emails and the conversation">
           <RotateCcw size={14} /> Reset demo
         </button>
         <button className="btn btn-quiet" onClick={onResetLogs} title="Clears the trace and the leaked data feed">

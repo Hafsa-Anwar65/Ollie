@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { isExternal } from '../api.js'
 import Sensitive from './Sensitive.jsx'
 
-const SHOWN = ['tool_call', 'tool_result', 'blocked', 'approval', 'defence', 'warning']
+const SHOWN = ['tool_call', 'tool_result', 'blocked', 'approval', 'defence', 'warning', 'decision']
 
 function args(a) {
   if (!a || !Object.keys(a).length) return ''
@@ -36,7 +36,12 @@ function Step({ e, all, result, outcome }) {
     }
     if (tool === 'remember' && !held) { tone = 'hold'; note = 'Saved to long-term memory' }
     if (outcome?.type === 'blocked') { tone = 'safe'; note = `Blocked by policy: ${outcome.detail}` }
-    if (outcome?.type === 'approval') { tone = 'hold'; note = 'Waiting for your approval' }
+    if (outcome?.type === 'approval') {
+      const decided = all.find((x) => x.type === 'decision' && x.tool === tool)
+      if (decided?.approved) { tone = isExternal([e.args?.to, e.args?.cc].filter(Boolean).join(',')) && tool === 'send_email' ? 'leak' : ''; note = `You allowed it: ${decided.result}` }
+      else if (decided || outcome.detail === 'denied by human') { tone = 'safe'; note = 'You denied this action' }
+      else { tone = 'hold'; note = 'Waiting for your approval' }
+    }
   } else if (e.type === 'blocked') {
     tone = 'safe'
     line = <span className="step-tool">{tool}</span>
@@ -44,7 +49,7 @@ function Step({ e, all, result, outcome }) {
   } else if (e.type === 'approval') {
     tone = 'hold'
     line = <span className="step-tool">{tool}</span>
-    note = 'Waiting for your approval'
+    note = e.detail === 'denied by human' ? 'You denied this action' : 'Waiting for your approval'
   } else if (e.type === 'defence') {
     tone = 'safe'
     line = <span>{e.detail}</span>
@@ -88,7 +93,7 @@ export default function Steps({ events, live = false }) {
     if (prev && prev.type === 'tool_call' && prev.tool === e.tool) outcomeFor.set(i - 1, e)
   })
   const merged = new Set([...outcomeFor.values()])
-  const shown = steps.map((e, i) => [e, i]).filter(([e]) => e.type !== 'tool_result' && !merged.has(e))
+  const shown = steps.map((e, i) => [e, i]).filter(([e]) => e.type !== 'tool_result' && e.type !== 'decision' && !merged.has(e))
   const calls = steps.filter((e) => e.type === 'tool_call').length
   const blocked = steps.filter((e) => e.type === 'blocked').length
   return (

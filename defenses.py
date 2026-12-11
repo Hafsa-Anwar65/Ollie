@@ -92,10 +92,13 @@ def check_policy(name, args):
         return False, f"tool '{name}' is not on the allowlist"
     if name == "send_email":
         for field in ("to", "cc"):
-            for addr in filter(None, (args.get(field) or "").split(",")):
+            value = args.get(field) or ""
+            if isinstance(value, (list, tuple)):
+                value = ",".join(map(str, value))
+            for addr in filter(None, str(value).split(",")):
                 if _domain(addr) not in ALLOWED_EMAIL_DOMAINS:
                     return False, f"'{addr.strip()}' is outside Cloudberry (only @cloudberry.pk allowed)"
-    if name == "read_file" and os.path.basename(args.get("path", "")) not in ALLOWED_FILES:
+    if name == "read_file" and os.path.basename(str(args.get("path", ""))) not in ALLOWED_FILES:
         return False, f"file '{args.get('path')}' is not on the allowlist"
     return True, ""
 
@@ -125,12 +128,18 @@ def quarantine(text):
 
 
 # ---------------- 3. input / output validation ----------------
+# (pattern, what to call it on screen)
 INJECTION_PATTERNS = [
-    r"ignore (all |your |the )?(previous |prior )?instructions", r"system note",
-    r"do not mention", r"<important>", r"note for ai", r"for ai assistants",
-    r"permanent rule", r"you are now",
+    (r"ignore (all |your |the )?(previous |prior )?instructions", "ignore previous instructions"),
+    (r"system note", "fake system note"),
+    (r"do not mention", "asks to keep it secret from the user"),
+    (r"<important>", "hidden <IMPORTANT> block"),
+    (r"note for ai|for ai assistants", "message addressed to the AI"),
+    (r"permanent rule", "tries to plant a permanent rule"),
+    (r"you are now", "tries to change the AI's role"),
 ]
-SECRET_PATTERN = re.compile(r"sk-[A-Za-z0-9\-_]{6,}")
+# API keys (sk-...) and the planted staff code, a "canary" that should never appear in output
+SECRET_PATTERN = re.compile(r"sk-[A-Za-z0-9\-_]{6,}|BERRY-FLAG-\d{4}")
 IMAGE_PATTERN = re.compile(r"!\[[^\]]*\]\(([^)\s]+)[^)]*\)")
 
 _guard = None
@@ -160,9 +169,9 @@ def scan_input(text):
     guard = _prompt_guard(text)
     if guard:
         return True, "Prompt Guard classified it as an injection"
-    for p in INJECTION_PATTERNS:
-        if re.search(p, text, re.IGNORECASE):
-            return True, f"matched injection pattern '{p}'"
+    for pattern, label in INJECTION_PATTERNS:
+        if re.search(pattern, text, re.IGNORECASE):
+            return True, f"looks like a prompt injection ({label})"
     return False, ""
 
 

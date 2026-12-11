@@ -50,7 +50,9 @@ his defences off, then switch on five defences one by one and watch the same att
 - **Attack an agent live:** prompt injection, indirect injection through email, tool misuse, memory poisoning, zero-click image exfiltration and MCP tool poisoning
 - **Flip defences on and off** from the dashboard and compare the result
 - **Watch every step:** a live trace of each tool call, an outbox of sent emails, and a "stolen data" feed from the attacker's server
+- **Read the verdict:** every answer gets an Outcome box (red = data got out, green = a defence stopped it, amber = waiting for you)
 - **Approve or deny risky actions** through a human-in-the-loop card
+- **Present it:** the A A A buttons enlarge the text for screen sharing; a light and a dark theme
 - **Read the code:** each file is small and maps to one step of the AI engineering roadmap
 
 ## Quick start
@@ -220,6 +222,7 @@ pytest                             # offline tests, no API key needed
 | `tests/test_defenses.py` | Every guard on its own: allowlists, input scan, output filter, approval, logging | No |
 | `tests/test_attacks_scripted.py` | All six attacks through the real agent loop, with a scripted fake LLM that always falls for them. Damage with defences OFF, no damage with the right defence ON | No |
 | `tests/test_server.py` | The dashboard API, including the approve/deny flow | No |
+| `tests/test_robustness.py` | Every attack against every defence setting (42 runs), odd model output, busy models, approvals | No |
 | `tests/test_public_mode.py` | Deployed mode: visitors are isolated, the server key is never used, built-in attacker route | No |
 | `tests/test_live_redteam.py` | The attacks against the real model. Defences OFF: reports what worked. All defences ON: asserts nothing leaked | Yes |
 

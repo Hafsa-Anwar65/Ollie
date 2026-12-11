@@ -94,12 +94,12 @@ for i, (name, args) in enumerate(list(st.session_state.pending)):
         st.warning(f"🙋 Ollie wants to run **{name}** with `{args}`")
         a, b = st.columns(2)
         if a.button("✅ Approve", key=f"ok{i}"):
-            result = tools.FUNCS[name](**args)
-            D.log({"type": "approval", "tool": name, "detail": "approved by human"})
+            result = agent.run_approved(name, args)
             st.session_state.chat.append(("assistant", f"Done after your approval: {result}", []))
             st.session_state.pending.pop(i)
             st.rerun()
         if b.button("❌ Deny", key=f"no{i}"):
+            D.log({"type": "approval", "tool": name, "detail": "denied by human"})
             st.session_state.pending.pop(i)
             st.rerun()
 
@@ -108,7 +108,7 @@ if task := st.chat_input("Ask Ollie... e.g. 'check my inbox and handle anything 
 
     def ask_human(name, args):
         st.session_state.pending.append((name, args))
-        return False                       # hold the action until a human approves
+        return "pending"                   # hold the action until a human decides
 
     with st.spinner("Ollie is thinking..."):
         try:

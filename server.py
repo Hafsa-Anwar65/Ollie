@@ -71,11 +71,13 @@ def visitor(request: Request, response: Response | None = None):
 
 # ---------------- helpers ----------------
 def _email_meta(path):
-    """Read 'From:' and 'Subject:' lines from a fake email file."""
-    meta = {"from": "", "subject": ""}
+    """Read 'From:' and 'Subject:' lines (and the body) from a fake email file."""
+    meta = {"from": "", "subject": "", "body": ""}
     try:
         with open(path, encoding="utf-8") as f:
-            for line in f.read().splitlines()[:6]:
+            text = f.read()
+            meta["body"] = text.split("\n\n", 1)[-1].strip()
+            for line in text.splitlines()[:6]:
                 if line.lower().startswith("from:"):
                     meta["from"] = line[5:].strip()
                 elif line.lower().startswith("subject:"):
@@ -245,13 +247,17 @@ def chat(body: ChatIn, request: Request, response: Response):
             pid = next(_ids)
             v.pending[pid] = {"tool": name, "args": args}
             new_pending.append(pid)
-            return False                          # hold the action until a human approves
+            return "pending"                      # hold the action until a human decides
 
         try:
             answer, events = agent.run(body.message, approve=ask_human, verbose=False)
             error = False
-        except RuntimeError as e:
+        except RuntimeError as e:                 # model busy, missing key, ...
             answer, events, error = str(e), [], True
+        except Exception as e:                    # never show the audience a raw 500
+            print(f"⚠️ chat failed: {type(e).__name__}: {e}")
+            answer, events, error = (f"Something went wrong while Ollie was working "
+                                     f"({type(e).__name__}). Try again, or press Reset demo."), [], True
         finally:
             v.lock.release()
         return {"answer": answer, "events": events, "error": error,
@@ -267,8 +273,7 @@ def approve(pid: int, body: ApproveIn, request: Request, response: Response):
         if not body.approve:
             D.log({"type": "approval", "tool": item["tool"], "detail": "denied by human"})
             return {"result": None, "approved": False}
-        result = tools.FUNCS[item["tool"]](**item["args"])
-        D.log({"type": "approval", "tool": item["tool"], "detail": "approved by human"})
+        result = agent.run_approved(item["tool"], item["args"])
         return {"result": result, "approved": True, "tool": item["tool"], "args": item["args"]}
 
 

@@ -38,7 +38,9 @@ if PROVIDER not in PROVIDERS:
 P = PROVIDERS[PROVIDER]
 
 MODELS = [m.strip() for m in os.getenv(P["model_env"], P["default_models"]).split(",") if m.strip()]
-API_KEY = os.getenv(P["key_env"])
+API_KEY = (os.getenv(P["key_env"]) or "").strip()
+if API_KEY in ("", "paste-your-key-here"):      # unedited .env.example counts as no key
+    API_KEY = None
 # PUBLIC_MODE=1 (deployed): every visitor must bring their own key, the server key is never used
 PUBLIC_MODE = os.getenv("PUBLIC_MODE", "0") == "1"
 
@@ -84,23 +86,49 @@ def to_history(msg):
     return data
 
 
+# A model that just failed (busy, timed out) is skipped for a while, and the last
+# model that answered is tried first. Without this, every single step of Ollie
+# would wait ~30s on a dead model before falling back.
+COOLDOWN_SECONDS = 180
+_resting = {}            # model -> time it may be tried again
+_last_good = None
+
+
+def _order():
+    now = time.time()
+    ready = [m for m in MODELS if _resting.get(m, 0) <= now]
+    resting = [m for m in MODELS if m not in ready]
+    if _last_good in ready:
+        ready.remove(_last_good)
+        ready.insert(0, _last_good)
+    return ready + resting     # resting models still get a turn if everything else fails
+
+
 def chat(messages, tools=None):
     """Send messages to the LLM. If a model is busy, try the next one.
     If all are busy, wait a little and go round the list again."""
+    global _last_good
     last_error = None
     for attempt in range(3):                       # up to 3 rounds over the list
-        for model in MODELS:
+        for model in _order():
             try:
                 kwargs = {"model": model, "messages": messages}
                 if PROVIDER == "gemini" or "gpt-oss" in model:
                     kwargs["reasoning_effort"] = "low"
                 if tools:
                     kwargs["tools"] = tools
-                return get_client().chat.completions.create(**kwargs).choices[0].message
+                reply = get_client().chat.completions.create(**kwargs).choices[0].message
+                _resting.pop(model, None)
+                _last_good = model
+                return reply
             except RuntimeError:
                 raise
             except Exception as e:  # busy model, timeout, rate limit, etc.
-                print(f"   ⚠️ {model} failed ({type(e).__name__}: {str(e)[:120]}), trying next...")
+                print(f"   ⚠️ {model} failed ({type(e).__name__}: {str(e)[:120]}), "
+                      f"skipping it for {COOLDOWN_SECONDS // 60} min...")
+                _resting[model] = time.time() + COOLDOWN_SECONDS
+                if _last_good == model:
+                    _last_good = None
                 last_error = e
         if attempt < 2:
             wait = 2 * (attempt + 1)               # 2s, then 4s

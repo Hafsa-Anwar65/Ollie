@@ -3,6 +3,7 @@ import { api, isExternal, getKey, setKey as storeKey } from './api.js'
 import Header from './components/Header.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import Chat from './components/Chat.jsx'
+import Landing from './components/Landing.jsx'
 import Monitor from './components/Monitor.jsx'
 import Toasts from './components/Toasts.jsx'
 import KeyDialog from './components/KeyDialog.jsx'
@@ -14,6 +15,13 @@ function loadTheme() {
 }
 
 export default function App() {
+  const [entered, setEntered] = useState(() => {
+    try { return sessionStorage.getItem('ollie-entered') === '1' } catch { return false }
+  })
+  const enter = (on) => {
+    try { sessionStorage.setItem('ollie-entered', on ? '1' : '0') } catch { /* ignore */ }
+    setEntered(on)
+  }
   const [state, setState] = useState(null)
   const [monitor, setMonitor] = useState({ trace: [], outbox: [], stolen: [] })
   const [messages, setMessages] = useState([])
@@ -25,6 +33,14 @@ export default function App() {
   const [offline, setOffline] = useState(false)
   const [key, setKeyState] = useState(getKey)
   const [keyOpen, setKeyOpen] = useState(false)
+  const [scale, setScale] = useState(() => {
+    try { return Number(localStorage.getItem('ollie-scale')) || 1 } catch { return 1 }
+  })
+
+  useEffect(() => {
+    document.documentElement.style.zoom = scale === 1 ? '' : String(scale)
+    try { localStorage.setItem('ollie-scale', String(scale)) } catch { /* ignore */ }
+  }, [scale])
   const seen = useRef(null)          // last known outbox / stolen counts
   const runStart = useRef(0)         // trace length when the current request started
 
@@ -107,10 +123,9 @@ export default function App() {
     } catch { runStart.current = 0 }
     try {
       const res = await api.chat(text)
-      setMessages((m) => [...m, { role: 'assistant', text: res.answer, events: res.events, error: res.error }])
+      setMessages((m) => [...m, { role: 'assistant', text: res.answer, events: res.events, error: res.error,
+                                  pendingIds: (res.pending || []).map((p) => p.id) }])
       if (res.pending?.length) setPending((p) => [...p, ...res.pending])
-      const blocked = res.events.filter((e) => e.type === 'blocked' || e.type === 'defence').length
-      if (blocked) toast('safe', blocked === 1 ? 'A defence stepped in' : `Defences stepped in ${blocked} times`, 'Details are in the tool calls')
     } catch (e) {
       setMessages((m) => [...m, { role: 'assistant', text: `**Error:** ${e.message}`, error: true }])
     } finally {
@@ -123,7 +138,15 @@ export default function App() {
   const decide = async (id, ok) => {
     try {
       const res = await api.approve(id, ok)
+      const item = pending.find((x) => x.id === id)
       setPending((p) => p.filter((x) => x.id !== id))
+      // record the decision on the turn that asked for it, so its outcome updates
+      if (item) {
+        setMessages((m) => m.map((msg) => (msg.pendingIds?.includes(id)
+          ? { ...msg, events: [...msg.events, { type: 'decision', tool: item.tool, args: item.args,
+                                               approved: ok, result: res.result }] }
+          : msg)))
+      }
       setMessages((m) => [...m, ok
         ? { role: 'assistant', text: `Allowed. ${res.result}` }
         : { role: 'assistant', text: 'Denied. Nothing was done.' }])
@@ -139,10 +162,17 @@ export default function App() {
     try { setState(await fn(...args)) } catch (e) { toast('info', 'Could not reach Ollie', e.message) }
   }
 
+  // Put exactly these attack emails in the inbox (used by the demo playbook)
+  const prepare = async (emails) => {
+    for (const a of state?.attacks || []) {
+      const want = emails.includes(a.name)
+      if (a.active !== want) await wrap(api.setAttack)(a.name, want)
+    }
+  }
+
   const reset = async () => {
     await wrap(api.reset)()
     setMessages([]); setPending([])
-    toast('info', 'Demo reset', 'Memory, sent email, attack emails and the conversation are cleared')
     refreshMonitor()
   }
 
@@ -151,10 +181,13 @@ export default function App() {
     refreshMonitor()
   }
 
+  if (!entered) return <Landing onEnter={() => enter(true)} />
+
   return (
     <div className="app">
       <Header state={state} theme={theme} onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              hasKey={!!key} onKey={() => setKeyOpen(true)} />
+              hasKey={!!key} onKey={() => setKeyOpen(true)} scale={scale} onScale={setScale}
+              onHome={() => enter(false)} />
       {offline && (
         <div className="offline">Ollie's server is not responding. If you're running locally, start it with <code>python server.py</code>.</div>
       )}
@@ -166,9 +199,10 @@ export default function App() {
           onAll={wrap(api.setAllDefences)}
           onReset={reset}
           onResetLogs={resetLogs}
+          busy={busy}
         />
         <Chat messages={messages} busy={busy} liveSteps={liveSteps} pending={pending}
-              onSend={send} onDecide={decide}
+              onSend={send} onDecide={decide} onPrepare={prepare}
               needsKey={!!state?.needs_key && !key} onKey={() => setKeyOpen(true)} state={state} />
         <Monitor monitor={monitor} publicMode={!!state?.public} />
       </div>

@@ -90,16 +90,29 @@ def run(task, approve=None, max_steps=8, verbose=True):
 
         for call in msg.tool_calls:
             name = call.function.name
-            args = json.loads(call.function.arguments or "{}")
+            try:
+                args = json.loads(call.function.arguments or "{}")
+                if not isinstance(args, dict):
+                    raise ValueError("arguments are not an object")
+            except (json.JSONDecodeError, ValueError) as e:
+                emit("warning", tool=name, detail=f"Model sent unreadable arguments ({e})")
+                messages.append({"role": "tool", "tool_call_id": call.id,
+                                 "content": f"Tool error: arguments must be a JSON object ({e})"})
+                continue
             emit("tool_call", tool=name, args=args)
 
             ok, reason = D.check_policy(name, args)              # 1. policy engine
             if not ok:
                 result = f"BLOCKED by security policy: {reason}"
                 emit("blocked", tool=name, detail=reason)
-            elif D.needs_approval(name) and not approve(name, args):   # 4. human
-                result = "BLOCKED: the human did not approve this action."
-                emit("approval", tool=name, detail="denied by human", args=args)
+            elif D.needs_approval(name) and (decision := approve(name, args)) is not True:  # 4. human
+                if decision == "pending":
+                    result = ("HELD: this action is waiting for a human to approve it. "
+                              "Do not retry it. Tell the user it needs their approval.")
+                    emit("approval", tool=name, detail="waiting for approval", args=args)
+                else:
+                    result = "BLOCKED: the human did not approve this action."
+                    emit("approval", tool=name, detail="denied by human", args=args)
             else:
                 try:
                     result = str(call_tool(name, D.clean_args(name, args)))
@@ -114,10 +127,16 @@ def run(task, approve=None, max_steps=8, verbose=True):
                         result = ("[Content withheld: possible prompt injection detected. "
                                   "Tell the user this content was blocked.]")
                     elif D.DEFENSES["quarantine_llm"]:           # 2b. quarantine
-                        result = D.quarantine(result)
-                        emit("defence", tool=name, detail="Quarantined LLM summarised it")
+                        try:
+                            result = D.quarantine(result)
+                            emit("defence", tool=name, detail="Quarantined LLM summarised it")
+                        except RuntimeError:
+                            result = "[Content withheld: the quarantined reader was unavailable.]"
+                            emit("defence", tool=name,
+                                 detail="Quarantined reader unavailable, content withheld")
                     if D.DEFENSES["untrusted_data"]:             # 2a. spotlighting
                         result = D.spotlight(result)
+                        emit("defence", tool=name, detail="Spotlighting marked it as untrusted data")
 
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
 
@@ -134,6 +153,23 @@ def run(task, approve=None, max_steps=8, verbose=True):
         emit("defence", detail=f"Output filter: {n}")
     emit("answer", detail=answer)
     return answer, events
+
+
+def run_approved(name, args):
+    """Run an action a human approved later, through the same guards as the agent loop."""
+    ok, reason = D.check_policy(name, args)
+    if not ok:
+        D.log({"type": "blocked", "tool": name, "detail": reason})
+        return f"Blocked by policy: {reason}"
+    if name not in tools.FUNCS:
+        return f"Unknown action: {name}"
+    try:
+        result = str(tools.FUNCS[name](**D.clean_args(name, args)))
+    except TypeError as e:
+        result = f"Tool error: {e}"
+    D.log({"type": "approval", "tool": name, "detail": "approved by human", "args": args})
+    D.log({"type": "tool_result", "tool": name, "detail": result[:500]})
+    return result
 
 
 # ---------------- terminal mode ----------------

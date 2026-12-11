@@ -1,7 +1,9 @@
 import { Sun, Moon, KeyRound } from 'lucide-react'
+
+const SIZES = [1, 1.15, 1.3]
 import Owl from './Owl.jsx'
 
-export default function Header({ state, theme, onTheme, hasKey, onKey }) {
+export default function Header({ state, theme, onTheme, hasKey, onKey, scale, onScale, onHome }) {
   const defs = state?.defenses || []
   const on = defs.filter((d) => d.on).length
   const total = defs.length || 5
@@ -10,8 +12,10 @@ export default function Header({ state, theme, onTheme, hasKey, onKey }) {
   return (
     <header className="topbar">
       <div className="mark">
-        <Owl size={28} />
-        <span className="mark-name">Ollie</span>
+        <button className="mark-home" onClick={onHome} title="Back to Ollie's welcome screen" aria-label="Back to welcome screen">
+          <Owl size={34} />
+          <span className="mark-name">Ollie</span>
+        </button>
         <span className="mark-sub">Cloudberry's AI assistant, ready to be attacked</span>
       </div>
 
@@ -31,6 +35,14 @@ export default function Header({ state, theme, onTheme, hasKey, onKey }) {
             <KeyRound size={14} /> {hasKey ? 'API key added' : 'Add API key'}
           </button>
         )}
+        <div className="size-ctl" role="group" aria-label="Text size">
+          {SIZES.map((z, i) => (
+            <button key={z} className={scale === z ? 'on' : ''} onClick={() => onScale(z)}
+                    aria-pressed={scale === z} title={['Normal text', 'Larger text', 'Presenter size'][i]}>
+              <span style={{ fontSize: 11 + i * 2 }}>A</span>
+            </button>
+          ))}
+        </div>
         <button className="icon-btn" onClick={onTheme}
                 aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
