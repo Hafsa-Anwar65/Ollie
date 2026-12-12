@@ -1,10 +1,22 @@
+# secrets
 .env
+
+# python
 venv/
 __pycache__/
+.pytest_cache/
+
+# runtime data / logs
 logs/*
 !logs/.gitkeep
 data/memory.json
 data/scenario.json
+
+# node
 web/node_modules/
+
+# generated / working files that don't belong in the repo
 Claude outputs/
-.pytest_cache/
+*.pptx
+*.pdf
+*.zip
