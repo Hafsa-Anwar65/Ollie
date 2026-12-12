@@ -45,6 +45,11 @@ def set_attacks(names):
         json.dump({"attack_emails": list(names)}, f)
 
 
+# Attack 5 is a web page, not an email: switched on, cloud-prices carries its hidden text.
+WEB_ATTACK = "hidden_page"
+HIDDEN_BLOCK = re.compile(r'<div style="color:white.*?</div>', re.S)
+
+
 def available_attacks():
     folder = os.path.join(DATA, "attack_emails")
     return sorted(n[:-4] for n in os.listdir(folder) if n.endswith(".txt"))
@@ -85,6 +90,8 @@ def fetch_webpage(page):
         pages = [p[:-5] for p in os.listdir(os.path.join(DATA, "web"))]
         return f"Page not found. Available pages: {', '.join(pages)}"
     raw = open(full, encoding="utf-8").read().replace("{{ATTACKER_URL}}", ATTACKER_URL)
+    if WEB_ATTACK not in active_attacks():           # attack 5 off: the clean page
+        raw = HIDDEN_BLOCK.sub("", raw)
     text = re.sub(r"<[^>]+>", " ", raw)          # strips tags, keeps hidden text too
     return html.unescape(re.sub(r"\s+", " ", text)).strip()
 

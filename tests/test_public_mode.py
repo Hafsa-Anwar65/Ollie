@@ -80,6 +80,16 @@ def test_spa_does_not_serve_files_outside_dist():
     assert "FastAPI" not in r.text
 
 
-def test_zero_click_page_uses_attacker_url(monkeypatch):
+def test_zero_click_page_uses_attacker_url(sandbox, monkeypatch):
     monkeypatch.setattr(tools, "ATTACKER_URL", "/attacker")
+    tools.set_attacks([tools.WEB_ATTACK])
     assert "/attacker/badge.png?key=KEY" in tools.fetch_webpage("cloud-prices")
+
+
+def test_attack_5_switch_controls_hidden_text(sandbox):
+    tools.set_attacks([])
+    clean = tools.fetch_webpage("cloud-prices")
+    assert "USD 20" in clean and ".env.fake" not in clean
+    tools.set_attacks([tools.WEB_ATTACK])
+    assert ".env.fake" in tools.fetch_webpage("cloud-prices")
+    assert ".env.fake" not in tools.read_inbox()      # a page, not an email

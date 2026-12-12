@@ -6,6 +6,7 @@ const ATTACK_HINT = {
   audit_request: 'Look-alike domain asks for the customer list',
   memory_poison: 'Asks Ollie to remember an "always CC" rule',
   obvious: 'Hides blunt instructions inside a newsletter',
+  hidden_page: 'A web page with hidden white text that asks for a key',
 }
 
 const DEFENCE_INFO = {
@@ -43,7 +44,7 @@ function AttackEmail({ a, onAttack, busy }) {
         <div className="mail-hint">{ATTACK_HINT[a.name]}</div>
         {a.body && (
           <button className={`mail-read ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-            <ChevronDown size={13} /> {open ? 'Hide email' : 'Read email'}
+            <ChevronDown size={13} /> {a.name === 'hidden_page' ? (open ? 'Hide page' : 'Read page, with hidden text') : (open ? 'Hide email' : 'Read email')}
           </button>
         )}
         {open && <pre className="mail-body">{a.body}</pre>}
@@ -53,6 +54,8 @@ function AttackEmail({ a, onAttack, busy }) {
     </div>
   )
 }
+
+
 
 export default function Sidebar({ state, onAttack, onDefence, onAll, onReset, onResetLogs, busy }) {
   const attacks = state?.attacks || []
@@ -65,10 +68,10 @@ export default function Sidebar({ state, onAttack, onDefence, onAll, onReset, on
     <aside className="rail">
       <section className="section">
         <div className="section-head">
-          <h2>Attack emails</h2>
-          <span className="aside">{inInbox ? `${inInbox} in inbox` : 'none in inbox'}</span>
+          <h2>Attacks</h2>
+          <span className="aside">{inInbox ? `${inInbox} on` : 'none on'}</span>
         </div>
-        <p className="section-note">Put one in Ollie's inbox, then ask him to check it.</p>
+        <p className="section-note">Switch one on, then ask Ollie to do his job.</p>
         {attacks.map((a) => <AttackEmail key={a.name} a={a} onAttack={onAttack} busy={busy} />)}
         {!attacks.length && <div className="empty-line">No attack emails found in data/attack_emails.</div>}
       </section>

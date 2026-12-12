@@ -164,9 +164,9 @@ export default function App() {
 
   // Put exactly these attack emails in the inbox (used by the demo playbook)
   const prepare = async (emails) => {
+    // Set every attack email explicitly, so a stale screen can't flip the wrong ones
     for (const a of state?.attacks || []) {
-      const want = emails.includes(a.name)
-      if (a.active !== want) await wrap(api.setAttack)(a.name, want)
+      await wrap(api.setAttack)(a.name, emails.includes(a.name))
     }
   }
 

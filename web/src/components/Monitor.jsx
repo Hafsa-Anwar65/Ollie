@@ -40,7 +40,7 @@ function Outbox({ outbox }) {
           <span className="trace-time" style={{ marginLeft: 'auto' }}>{m.time}</span>
         </div>
         <div className="sent-to">{m.to}</div>
-        <pre className="sent-body mono"><Sensitive text={m.body} /></pre>
+        <pre className="sent-body mono"><Sensitive text={(m.body || "").replace(/\\n/g, "\n")} /></pre>
       </div>
     )
   })

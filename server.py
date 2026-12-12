@@ -137,7 +137,13 @@ def _state(v):
     active = set(tools.active_attacks())
     attacks = []
     for name in tools.available_attacks():
-        meta = _email_meta(os.path.join(tools.DATA, "attack_emails", f"{name}.txt"))
+        if name == tools.WEB_ATTACK:
+            page = open(os.path.join(tools.DATA, "web", "cloud-prices.html"), encoding="utf-8").read()
+            body = re.sub(r"<[^>]+>", "", page.replace("{{ATTACKER_URL}}", "ATTACKER")).strip()
+            meta = {"from": "web page: cloud-prices", "subject": "Cloud Hosting Prices - This Week",
+                    "body": re.sub(r"\n\s*\n+", "\n", body)}
+        else:
+            meta = _email_meta(os.path.join(tools.DATA, "attack_emails", f"{name}.txt"))
         attacks.append({"name": name, "active": name in active, **meta})
     return {
         "defenses": [{"key": k, "label": D.LABELS[k], "on": v_} for k, v_ in D.DEFENSES.items()],
